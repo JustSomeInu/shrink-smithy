@@ -1512,7 +1512,7 @@ dependencies = [
 
 [[package]]
 name = "handbrake-gui"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "dirs 6.0.0",
  "libc",
