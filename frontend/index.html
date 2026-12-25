@@ -1,0 +1,501 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Shrink Smithy</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body class="mode-simple">
+  <header class="topbar">
+    <div class="brand"><span class="brand-mark"></span><span>shrink<span class="slash">/</span>smithy</span></div>
+
+    <div class="seg mode-toggle" role="tablist" aria-label="Mode">
+      <button id="modeSimple" class="active" role="tab">SIMPLE</button>
+      <button id="modeAdvanced" role="tab">ADVANCED</button>
+    </div>
+
+    <div class="hw">
+      <div id="hwPill" class="pill pill-pending" title="Detecting hardware…">
+        <span class="dot"></span>
+        <span id="hwLabel">Detecting hardware…</span>
+        <span id="hwEncoder" class="tag mono">—</span>
+      </div>
+      <label class="override simple-only">
+        <span class="micro">ENCODER</span>
+        <select id="encoderOverride" disabled>
+          <option value="">Auto</option>
+        </select>
+      </label>
+    </div>
+
+    <div id="cliInfo" class="advanced-only micro mono cli-info"></div>
+    <button id="update" class="btn update" title="Open the download page" hidden></button>
+    <label class="language" title="Language">
+      <select id="language" aria-label="Language">
+        <option value="auto">Auto</option>
+        <option value="en">English</option>
+        <option value="de">Deutsch</option>
+      </select>
+    </label>
+    <button id="quit" class="btn" title="Quit (Ctrl+Q)" hidden>Quit</button>
+  </header>
+
+  <div id="gpuNotice" class="notice gpu-notice" role="status" hidden>
+    <span class="dot"></span>
+    <span id="gpuProblem" class="notice-text"></span>
+    <button id="gpuTry" class="btn btn-go" hidden>Try it</button>
+    <button id="gpuNoticeOff" class="btn">Got it</button>
+  </div>
+
+  <main class="layout">
+    <section class="panel sources">
+      <div class="panel-head">
+        <h2>Sources <span id="sourceCount" class="count mono">0</span></h2>
+        <div class="actions">
+          <button id="addFiles" class="btn">Add files</button>
+          <button id="addFolder" class="btn">Add folder</button>
+          <button id="clearSources" class="btn btn-ghost" disabled>Clear</button>
+        </div>
+      </div>
+
+      <div id="dropzone" class="dropzone">
+        <div class="dz-inner">
+          <div class="dz-icon">＋</div>
+          <div class="dz-title">Drop videos or folders here</div>
+          <div class="micro mono" id="extList">MP4 · MKV · MOV · AVI · WEBM and more</div>
+        </div>
+      </div>
+
+      <ul id="sourceList" class="source-list"></ul>
+
+      <div id="watchBar" class="watch" title="New videos in this folder are added once they have finished copying. Videos that were there before and this app's own outputs are skipped. Originals are never changed.">
+        <div class="watch-row">
+          <span class="dot"></span>
+          <span class="micro">WATCH FOLDER</span>
+          <span id="watchStatus" class="watch-status mono" role="status"></span>
+          <button id="watchPick" class="btn">Choose…</button>
+          <button id="watchToggle" class="btn"></button>
+        </div>
+        <div id="watchDetail" class="watch-row">
+          <button id="watchDir" class="path mono"></button>
+          <label class="check"><input id="watchAuto" type="checkbox" /><span>Start automatically</span></label>
+        </div>
+      </div>
+    </section>
+
+    <!-- Simple Mode -->
+    <aside class="panel settings simple-only">
+      <div class="panel-head"><h2>Goal</h2></div>
+      <div id="presetList" class="preset-list" role="radiogroup"></div>
+      <div id="simpleDock" class="dock-slot"></div>
+    </aside>
+
+    <!-- Advanced Mode workstation -->
+    <section class="panel workstation advanced-only">
+      <div class="tabs" role="tablist">
+        <button class="tab active" data-tab="summary">Summary &amp; Presets</button>
+        <button class="tab" data-tab="dimensions">Dimensions &amp; Filters</button>
+        <button class="tab" data-tab="video">Video</button>
+        <button class="tab" data-tab="audio">Audio &amp; Subtitles</button>
+      </div>
+
+      <div class="tab-body">
+        <!-- Summary & Presets -->
+        <div class="tab-page active" data-page="summary">
+          <div class="group">
+            <div class="group-title">HandBrake preset</div>
+            <div class="row">
+              <select id="hbPreset" class="grow"><option value="">Loading presets…</option></select>
+              <button id="loadPreset" class="btn">Load</button>
+              <button id="importPreset" class="btn btn-ghost">Import .json…</button>
+            </div>
+            <div class="micro mono hint" id="basePresetInfo">No base preset. Settings below are used as-is.</div>
+          </div>
+
+          <div class="group">
+            <div class="group-title">My presets</div>
+            <div class="row">
+              <select id="userPreset" class="grow"></select>
+              <button id="loadUserPreset" class="btn">Load</button>
+              <button id="deleteUserPreset" class="btn btn-ghost btn-danger">Delete</button>
+            </div>
+            <div class="row user-preset-save">
+              <input id="userPresetName" class="grow" type="text" spellcheck="false" maxlength="60" placeholder="Name for the current settings" />
+              <button id="saveUserPreset" class="btn">Save</button>
+            </div>
+          </div>
+
+          <div class="group">
+            <div class="group-title">Container</div>
+            <div class="seg" data-bind="container">
+              <button data-value="av_mp4">MP4</button>
+              <button data-value="av_mkv">MKV</button>
+              <button data-value="av_webm">WebM</button>
+            </div>
+          </div>
+
+          <div class="group">
+            <div class="group-title">Options</div>
+            <label class="check"><input type="checkbox" data-bind="optimize" /><span>Web Optimized <code>--optimize</code></span></label>
+            <label class="check"><input type="checkbox" data-bind="align_av" /><span>Align A/V start <code>--align-av</code></span></label>
+            <label class="check"><input type="checkbox" data-bind="markers" /><span>Chapter markers <code>--markers</code></span></label>
+          </div>
+        </div>
+
+        <!-- Dimensions & Filters -->
+        <div class="tab-page" data-page="dimensions">
+          <div class="group">
+            <div class="group-title">Max resolution</div>
+            <div class="seg" data-bind="max_res">
+              <button data-value="source">Source</button>
+              <button data-value="2160">2160p</button>
+              <button data-value="1080">1080p</button>
+              <button data-value="720">720p</button>
+              <button data-value="480">480p</button>
+            </div>
+          </div>
+
+          <div class="group">
+            <div class="group-title">Crop</div>
+            <div class="seg" data-bind="crop_mode">
+              <button data-value="auto">Auto</button>
+              <button data-value="none">None</button>
+              <button data-value="custom">Custom</button>
+            </div>
+            <div class="crop-grid" id="cropGrid">
+              <label><span class="micro">TOP</span><input type="number" min="0" step="2" data-crop="0" /></label>
+              <label><span class="micro">BOTTOM</span><input type="number" min="0" step="2" data-crop="1" /></label>
+              <label><span class="micro">LEFT</span><input type="number" min="0" step="2" data-crop="2" /></label>
+              <label><span class="micro">RIGHT</span><input type="number" min="0" step="2" data-crop="3" /></label>
+            </div>
+          </div>
+
+          <div class="group">
+            <div class="group-title">Filters</div>
+            <label class="check"><input type="checkbox" data-bind="decomb" /><span>Decomb (interlace detection + deinterlace) <code>--comb-detect --decomb</code></span></label>
+            <div class="filter-row">
+              <span class="micro">DENOISE</span>
+              <div class="seg" data-bind="denoise">
+                <button data-value="off">Off</button>
+                <button data-value="hqdn3d">HQDN3D</button>
+                <button data-value="nlmeans">NLMeans</button>
+              </div>
+              <select data-bind="denoise_strength">
+                <option value="ultralight">ultralight</option><option value="light">light</option><option value="medium">medium</option><option value="strong">strong</option>
+              </select>
+            </div>
+            <div class="filter-row">
+              <span class="micro">SHARPEN</span>
+              <div class="seg" data-bind="sharpen">
+                <button data-value="off">Off</button>
+                <button data-value="unsharp">Unsharp</button>
+                <button data-value="lapsharp">LapSharp</button>
+              </div>
+              <select data-bind="sharpen_strength">
+                <option value="ultralight">ultralight</option><option value="light">light</option><option value="medium">medium</option><option value="strong">strong</option><option value="stronger">stronger</option><option value="verystrong">verystrong</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <!-- Video -->
+        <div class="tab-page" data-page="video">
+          <div class="group">
+            <div class="group-title">Encoder</div>
+            <select id="advEncoder" data-bind="encoder" class="wide"></select>
+          </div>
+
+          <div class="group">
+            <div class="group-title">Rate control</div>
+            <div class="seg" data-bind="rate_control">
+              <button data-value="quality">Constant Quality</button>
+              <button data-value="bitrate">Average Bitrate</button>
+            </div>
+            <div class="rate-quality">
+              <input type="range" id="qualitySlider" />
+              <span id="qualityValue" class="mono big"></span>
+            </div>
+            <div class="micro mono hint" id="qualityHint"></div>
+            <div class="rate-bitrate row">
+              <input type="number" min="100" step="100" data-bind="bitrate" class="mono" />
+              <span class="micro">KBPS</span>
+            </div>
+          </div>
+
+          <div class="group grid-4">
+            <label><span class="micro">PRESET</span><select data-bind="encoder_preset" data-opts="presets"></select></label>
+            <label><span class="micro">TUNE</span><select data-bind="encoder_tune" data-opts="tunes"></select></label>
+            <label><span class="micro">PROFILE</span><select data-bind="encoder_profile" data-opts="profiles"></select></label>
+            <label><span class="micro">LEVEL</span><select data-bind="encoder_level" data-opts="levels"></select></label>
+          </div>
+
+          <div class="group">
+            <div class="group-title">Framerate</div>
+            <div class="row">
+              <select data-bind="framerate">
+                <option value="source">Same as source</option>
+                <option value="60">60</option>
+                <option value="59.94">59.94</option>
+                <option value="50">50</option>
+                <option value="30">30</option>
+                <option value="29.97">29.97</option>
+                <option value="25">25</option>
+                <option value="24">24</option>
+                <option value="23.976">23.976</option>
+              </select>
+              <div class="seg" data-bind="framerate_mode">
+                <button data-value="pfr">Peak <code>--pfr</code></button>
+                <button data-value="cfr">Constant <code>--cfr</code></button>
+              </div>
+            </div>
+          </div>
+
+          <div class="group">
+            <div class="group-title">Extra encoder options <code>-x</code></div>
+            <input type="text" data-bind="encoder_options" class="mono wide" spellcheck="false" placeholder="e.g. keyint=240:bframes=4" />
+          </div>
+        </div>
+
+        <!-- Audio & Subtitles -->
+        <div class="tab-page" data-page="audio">
+          <div class="group">
+            <div class="row">
+              <span class="micro">TRACKS FROM</span>
+              <select id="refSource" class="grow"></select>
+            </div>
+          </div>
+
+          <div class="group">
+            <div class="group-head">
+              <div class="group-title">Audio <code>-a -E -B -6 -R</code></div>
+              <div class="actions">
+                <button id="addAudio" class="btn">+ Track</button>
+                <button id="addAllAudio" class="btn btn-ghost">All source tracks</button>
+              </div>
+            </div>
+            <table class="tracks">
+              <thead><tr><th>Source</th><th>Codec</th><th>Bitrate</th><th>Mixdown</th><th>Rate</th><th></th></tr></thead>
+              <tbody id="audioRows"></tbody>
+            </table>
+          </div>
+
+          <div class="group">
+            <div class="group-head">
+              <div class="group-title">Subtitles <code>-s</code></div>
+              <div class="actions">
+                <button id="importSrt" class="btn">Import .srt…</button>
+              </div>
+            </div>
+            <table class="tracks">
+              <thead><tr><th></th><th>Track</th><th>Burn in</th><th>Default</th><th></th></tr></thead>
+              <tbody id="subRows"></tbody>
+            </table>
+          </div>
+
+          <div class="group">
+            <div class="group-title">Captions from speech</div>
+            <div class="row caption-model">
+              <span class="micro">SPEECH MODEL</span>
+              <select id="captionModel" title="A larger model makes fewer mistakes and takes longer"></select>
+            </div>
+            <label class="check"><input id="captionTranslate" type="checkbox" /><span>Translate to English</span></label>
+            <label class="check"><input id="captionBurn" type="checkbox" /><span>Burn into the picture <code>--srt-burn</code></span></label>
+            <div class="micro mono hint">Turned on below with “Create captions”. WebM files get an .srt file next to them instead of a track.</div>
+          </div>
+        </div>
+      </div>
+
+      <div id="advancedDock" class="dock-slot"></div>
+    </section>
+
+    <section class="panel queue">
+      <div class="panel-head">
+        <h2>Queue <span id="queueStats" class="count mono"></span></h2>
+        <div class="actions">
+          <button id="pauseQueue" class="btn" disabled>Pause</button>
+          <button id="cancelAll" class="btn btn-danger" disabled>Cancel all</button>
+          <button id="clearFinished" class="btn btn-ghost" disabled>Clear finished</button>
+        </div>
+      </div>
+      <div id="holdNotice" class="notice" role="status" hidden>
+        <span class="dot"></span>
+        <span id="holdText" class="notice-text mono"></span>
+        <button id="holdStart" class="btn btn-go">Start</button>
+        <button id="holdContinue" class="btn">Continue anyway</button>
+      </div>
+      <ul id="queueList" class="queue-list">
+        <li class="empty micro">Nothing queued yet. Add videos and press Encode.</li>
+      </ul>
+      <div class="queue-foot">
+        <label class="check" title="While the computer runs on battery, no new encode starts and a running one pauses. Both go on when mains power is back.">
+          <input id="pauseOnBattery" type="checkbox" /><span>Pause on battery</span>
+        </label>
+        <label class="check" title="Asks GitHub once at each start. Nothing is installed.">
+          <input id="updateNotice" type="checkbox" /><span>Tell me about new versions</span>
+        </label>
+        <div id="whenFinished" class="when-finished advanced-only" role="group" aria-label="When finished">
+          <span class="micro">When finished</span>
+          <label class="check" title="Plays a short sound"><input type="checkbox" data-finish="sound" /><span>Sound</span></label>
+          <label class="check" title="Opens the output folder"><input type="checkbox" data-finish="open_folder" /><span>Open folder</span></label>
+          <label class="check" title="Puts the computer to sleep after 30 seconds in which you can cancel. Not if a file failed or was cancelled."><input type="checkbox" data-finish="sleep" /><span>Sleep</span></label>
+        </div>
+        <div id="queueSpace" class="space-warn mono" role="status" hidden></div>
+      </div>
+    </section>
+
+    <!-- Live CLI preview -->
+    <section class="cmdbar">
+      <div class="cmd-line">
+        <span class="micro cmd-label">CLI</span>
+        <code id="cmdPreview" class="mono" tabindex="0"></code>
+        <button id="copyCmd" class="btn">Copy</button>
+      </div>
+      <div class="cmd-extra advanced-only">
+        <label class="micro" for="extraFlags">EXTRA CLI FLAGS</label>
+        <input id="extraFlags" data-bind="extra_flags" class="mono" type="text" spellcheck="false"
+               placeholder="appended last, parsed without a shell, e.g. --keep-display-aspect --hdr-dynamic-metadata all" />
+      </div>
+    </section>
+  </main>
+
+  <!-- Output settings + Encode, moved between Simple and Advanced docks -->
+  <div id="dock" class="dock">
+    <div class="field">
+      <div class="micro">OUTPUT FOLDER</div>
+      <div class="row">
+        <button id="outputDir" class="path mono">Same as source</button>
+        <button id="pickOutput" class="btn">Choose</button>
+        <button id="resetOutput" class="btn btn-ghost" title="Write next to each source file">×</button>
+      </div>
+    </div>
+    <div class="field fit" title="Lowers quality, and where needed resolution and sound, until each file is no larger than this. 1 MB is 1,000,000 bytes. A file that fits anyway is left as chosen above.">
+      <label class="micro" for="fitPick">FIT UNDER</label>
+      <div class="row">
+        <select id="fitPick" class="mono">
+          <option value="">No limit</option>
+          <option value="10">10 MB</option>
+          <option value="25">25 MB</option>
+          <option value="50">50 MB</option>
+          <option value="100">100 MB</option>
+          <option value="custom">Custom…</option>
+        </select>
+        <span id="fitCustom" class="fit-custom" hidden><input id="fitMb" class="mono" type="number" min="1" max="1000000" step="any" aria-label="Size limit in MB" /> MB</span>
+      </div>
+    </div>
+    <div class="field captions" title="Turns the speech in the videos into subtitles, which can be switched on and off while watching. This happens on this computer; no sound leaves it.">
+      <div class="row">
+        <label class="check"><input id="captionsOn" type="checkbox" /><span>Create captions</span></label>
+        <select id="captionLang" aria-label="Spoken language" title="Language spoken in the videos"></select>
+      </div>
+      <div id="captionAsk" class="caption-ask" role="status" hidden>
+        <span id="captionAskText"></span>
+        <button id="captionLoad" class="btn btn-go">Download</button>
+        <button id="captionStop" class="btn btn-ghost"></button>
+      </div>
+    </div>
+    <div class="field suffix-field">
+      <label class="micro" for="suffix">FILENAME SUFFIX</label>
+      <div class="row">
+        <input id="suffix" class="mono" type="text" spellcheck="false" maxlength="40" />
+      </div>
+      <div id="suffixPreview" class="micro mono preview">clip_hb.mp4</div>
+    </div>
+    <div id="fitWarn" class="space-warn mono" role="status" hidden></div>
+    <div id="sourceSpace" class="space-warn mono" role="status" hidden></div>
+    <button id="startBtn" class="btn btn-primary" disabled>Encode 0 files</button>
+  </div>
+
+  <!-- Crop & trim one source (editor.js) -->
+  <div id="editor" class="editor" role="dialog" aria-modal="true" aria-label="Crop and trim" tabindex="-1" hidden>
+    <div class="panel-head">
+      <h2>Crop &amp; trim</h2>
+      <span id="edName" class="ed-name mono"></span>
+      <div class="actions">
+        <button id="edCancel" class="btn btn-ghost">Cancel</button>
+        <button id="edApply" class="btn ed-apply">Apply</button>
+      </div>
+    </div>
+    <div id="edStage" class="ed-stage">
+      <div id="edPic" class="ed-pic">
+        <img id="edImg" alt="" draggable="false" />
+        <div id="edCrop" class="ed-crop">
+          <i data-sides="t"></i><i data-sides="b"></i><i data-sides="l"></i><i data-sides="r"></i>
+          <i data-sides="tl"></i><i data-sides="tr"></i><i data-sides="bl"></i><i data-sides="br"></i>
+        </div>
+      </div>
+      <div id="edMsg" class="ed-msg mono" role="status"></div>
+    </div>
+    <div class="ed-controls">
+      <div id="edLine" class="ed-line" role="slider" aria-label="Position" aria-valuemin="0" tabindex="0">
+        <div id="edRange" class="ed-range"><i data-bound="start" title="Start"></i><i data-bound="end" title="End"></i></div>
+        <div id="edHead" class="ed-head"></div>
+      </div>
+      <div class="ed-row">
+        <button class="btn" data-step="-10">−10s</button>
+        <button class="btn" data-step="-1">−1s</button>
+        <button class="btn" data-step="-f" title="Previous frame (←)">◀</button>
+        <span id="edTime" class="ed-time mono"></span>
+        <button class="btn" data-step="+f" title="Next frame (→)">▶</button>
+        <button class="btn" data-step="1">+1s</button>
+        <button class="btn" data-step="10">+10s</button>
+        <span class="ed-gap"></span>
+        <button id="edStartHere" class="btn" title="Start with the frame shown (I). With sound, HandBrake may begin a frame or two earlier.">Start here</button>
+        <button id="edEndHere" class="btn" title="End with the frame shown (O), give or take a frame or two with sound.">End here</button>
+      </div>
+      <div class="ed-row">
+        <label><span class="micro">START</span><input id="edStart" class="mono" type="text" spellcheck="false" /></label>
+        <label><span class="micro">END</span><input id="edEnd" class="mono" type="text" spellcheck="false" /></label>
+        <span class="micro">LENGTH <b id="edLength" class="mono"></b></span>
+        <span class="ed-gap"></span>
+        <button id="edWhole" class="btn btn-ghost">Whole file</button>
+      </div>
+      <div class="ed-row">
+        <label><span class="micro">TOP</span><input type="number" min="0" step="2" data-edcrop="0" /></label>
+        <label><span class="micro">BOTTOM</span><input type="number" min="0" step="2" data-edcrop="1" /></label>
+        <label><span class="micro">LEFT</span><input type="number" min="0" step="2" data-edcrop="2" /></label>
+        <label><span class="micro">RIGHT</span><input type="number" min="0" step="2" data-edcrop="3" /></label>
+        <span class="micro">CROP <b id="edSize" class="mono"></b> <span id="edCropFrom"></span></span>
+        <span class="ed-gap"></span>
+        <button id="edCropNone" class="btn btn-ghost">No crop</button>
+        <button id="edCropReset" class="btn btn-ghost" title="Crop this file like the others">As in settings</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- What HandBrake wrote about one file -->
+  <div id="logView" class="editor" role="dialog" aria-modal="true" aria-label="Log" tabindex="-1" hidden>
+    <div class="panel-head">
+      <h2>Log</h2>
+      <span id="logName" class="ed-name mono"></span>
+      <div class="actions">
+        <button id="logCopy" class="btn">Copy</button>
+        <button id="logClose" class="btn btn-ghost">Close</button>
+      </div>
+    </div>
+    <pre id="logText" class="log-text mono"></pre>
+  </div>
+
+  <div id="sendMenu" class="menu" role="menu" hidden></div>
+
+  <!-- Countdown before the computer sleeps -->
+  <div id="sleepView" class="sleep-view" role="alertdialog" aria-modal="true" aria-label="Going to sleep" hidden>
+    <div class="sleep-box">
+      <h2>Queue finished</h2>
+      <p>The computer goes to sleep in</p>
+      <div id="sleepLeft" class="sleep-left mono"></div>
+      <button id="sleepCancel" class="btn btn-primary">Cancel</button>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="alert" hidden>
+    <span id="toastText"></span>
+    <button id="toastReport" class="btn btn-ghost small" title="Copies what helps to track down the error. Nothing is sent.">Copy report</button>
+  </div>
+
+  <script src="de.js"></script>
+  <script src="i18n.js"></script>
+  <script src="app.js"></script>
+  <script src="editor.js"></script>
+</body>
+</html>

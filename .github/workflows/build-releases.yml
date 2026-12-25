@@ -1,0 +1,312 @@
+name: Build & Release
+
+# A v* tag builds, checks and publishes a release. The tag must be the app's version.
+# A manual run only builds; its installers are kept as workflow artifacts for a few days.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  # Official HandBrake release bundled into every build.
+  HB_VERSION: "1.11.2"
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  draft:
+    name: Draft release
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check that the tag matches the app's version
+        run: |
+          set -euo pipefail
+          version="$(jq -r .version src-tauri/tauri.conf.json)"
+          cargo="$(sed -n 's/^version = "\([^"]*\)".*/\1/p' src-tauri/Cargo.toml | head -n1)"
+          if [ "$TAG" != "v$version" ] || [ "$cargo" != "$version" ]; then
+            echo "::error::The tag is $TAG, but tauri.conf.json has version $version and Cargo.toml $cargo. Make all three the same, commit, and tag that commit."
+            exit 1
+          fi
+
+      # The builds attach their files to this draft, so no workflow artifacts are
+      # stored. It stays a draft until the publish job has all of them.
+      - name: Create the draft release
+        run: |
+          set -euo pipefail
+          state="$(gh release view "$TAG" --json isDraft,assets --jq '"\(.isDraft) \(.assets | length)"' 2>/dev/null || echo none)"
+          case "$state" in
+            none) ;;
+            "true "*) echo "Using the draft that is already there."; exit 0 ;;
+            "false 0") gh release edit "$TAG" --draft=true; exit 0 ;; # made by hand, still without files
+            *) echo "::error::$TAG is already published. Raise the version and use a new tag."; exit 1 ;;
+          esac
+          sed "s/VERSION/${TAG#v}/g" > notes.md <<'EOF'
+          Makes videos smaller, with HandBrakeCLI ${{ env.HB_VERSION }} included.
+
+          | System | File |
+          | --- | --- |
+          | macOS (Apple chip) | `Shrink-Smithy_VERSION_aarch64.dmg` |
+          | Windows (64-bit) | `Shrink-Smithy_VERSION_x64-setup.exe` |
+          | Linux (64-bit) | `Shrink-Smithy_VERSION_amd64.AppImage` |
+
+          The app is not signed with a paid certificate, so macOS and Windows warn at the [first start](https://github.com/JustSomeInu/shrink-smithy#first-start). `SHA256SUMS.txt` has the checksums of the three files.
+          EOF
+          gh release create "$TAG" --verify-tag --draft --title "Shrink Smithy $TAG" --notes-file notes.md --generate-notes
+
+  build:
+    name: Build (${{ matrix.target }})
+    needs: draft
+    # Manual runs skip the draft job and still build.
+    if: ${{ !cancelled() && (needs.draft.result == 'success' || needs.draft.result == 'skipped') }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: macos-15-intel
+            target: aarch64-apple-darwin
+            args: --target aarch64-apple-darwin --bundles dmg
+          - platform: windows-latest
+            target: x86_64-pc-windows-msvc
+            args: --bundles nsis
+          - platform: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+            args: --bundles appimage
+    runs-on: ${{ matrix.platform }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install Tauri CLI
+        run: npm install -g @tauri-apps/cli@^2
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+          key: ${{ matrix.target }}
+
+      # ── Linux: Tauri deps + HandBrake's dynamic runtime libs (linuxdeploy bundles
+      #    whatever HandBrakeCLI links, so these must be present at bundle time) ──
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev libxdo-dev libssl-dev patchelf file \
+            autoconf automake build-essential cmake git m4 make meson nasm ninja-build patch pkg-config \
+            python3 tar libtool libtool-bin \
+            libass-dev libbz2-dev libfontconfig-dev libfreetype-dev libfribidi-dev libharfbuzz-dev \
+            libjansson-dev liblzma-dev libmp3lame-dev libnuma-dev libogg-dev libopus-dev \
+            libsamplerate0-dev libspeex-dev libtheora-dev libturbojpeg0-dev libvorbis-dev \
+            libx264-dev libxml2-dev libvpx-dev zlib1g-dev libva-dev libdrm-dev libclang-dev
+
+      # ── macOS: official universal CLI .dmg → one thin binary per target triple ──
+      - name: Fetch HandBrakeCLI (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          set -euo pipefail
+          gh release download "$HB_VERSION" -R HandBrake/HandBrake \
+            -p "HandBrakeCLI-$HB_VERSION.dmg" -D "$RUNNER_TEMP"
+          MNT="$RUNNER_TEMP/hbcli"
+          hdiutil attach -nobrowse -readonly -noverify -mountpoint "$MNT" "$RUNNER_TEMP/HandBrakeCLI-$HB_VERSION.dmg"
+          CLI="$(find "$MNT" -maxdepth 2 -type f -name HandBrakeCLI -print -quit)"
+          ARCHS="$(lipo -archs "$CLI")"
+          echo "HandBrakeCLI architectures: $ARCHS"
+          mkdir -p src-tauri/binaries
+          for pair in "arm64 aarch64" "x86_64 x86_64"; do
+            set -- $pair
+            dest="src-tauri/binaries/HandBrakeCLI-$2-apple-darwin"
+            if [ "$ARCHS" = "$1" ]; then cp "$CLI" "$dest"
+            else lipo "$CLI" -thin "$1" -output "$dest"; fi
+          done
+          hdiutil detach "$MNT"
+          chmod +x src-tauri/binaries/HandBrakeCLI-*
+          for f in src-tauri/binaries/HandBrakeCLI-*-apple-darwin; do
+            codesign -v --strict --verbose=2 "$f"
+            lipo -archs "$f"
+          done
+          # Only the slice matching the runner's CPU can execute here.
+          host="$(uname -m | sed 's/arm64/aarch64/')"
+          src-tauri/binaries/HandBrakeCLI-$host-apple-darwin --version 2>/dev/null | sed -n 1p || true
+          ls -la src-tauri/binaries
+
+      # ── Windows: official CLI .zip (single self-contained exe) ──
+      - name: Fetch HandBrakeCLI (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $zip = "HandBrakeCLI-$env:HB_VERSION-win-x86_64.zip"
+          gh release download $env:HB_VERSION -R HandBrake/HandBrake -p $zip -D $env:RUNNER_TEMP
+          Expand-Archive "$env:RUNNER_TEMP\$zip" -DestinationPath "$env:RUNNER_TEMP\hbcli"
+          $exe = Get-ChildItem -Recurse -Filter HandBrakeCLI.exe "$env:RUNNER_TEMP\hbcli" | Select-Object -First 1
+          New-Item -ItemType Directory -Force src-tauri\binaries | Out-Null
+          Copy-Item $exe.FullName src-tauri\binaries\HandBrakeCLI-x86_64-pc-windows-msvc.exe
+          & src-tauri\binaries\HandBrakeCLI-x86_64-pc-windows-msvc.exe --version 2>$null | Select-Object -First 1
+          Get-ChildItem src-tauri\binaries
+
+      # ── Linux: HandBrake ships no Linux CLI binary, so build the official
+      #    source release once and cache it ──
+      - name: Restore HandBrakeCLI cache (Linux)
+        if: runner.os == 'Linux'
+        id: hbcache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/hb-linux/HandBrakeCLI
+          key: hbcli-linux-${{ env.HB_VERSION }}-${{ matrix.platform }}-v2
+
+      - name: Install cargo-c (for HandBrake's libdovi)
+        if: runner.os == 'Linux' && steps.hbcache.outputs.cache-hit != 'true'
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-c
+
+      - name: Build HandBrakeCLI from source (Linux)
+        if: runner.os == 'Linux' && steps.hbcache.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          gh release download "$HB_VERSION" -R HandBrake/HandBrake -p "HandBrake-$HB_VERSION-source.tar.bz2"
+          tar xjf "HandBrake-$HB_VERSION-source.tar.bz2"
+          cd "HandBrake-$HB_VERSION"
+          # HandBrake's coming VA-API encoders, for AMD and Intel with the usual Linux
+          # drivers. A new version or a failure must not stop the release: go without them.
+          extra="$GITHUB_WORKSPACE/scripts/handbrake-$HB_VERSION-vaapi.patch"
+          build() { ./configure --disable-gtk --enable-qsv --enable-vce "$@" --launch-jobs="$(nproc)" --launch; }
+          if ! { patch -p1 < "$extra" && build --enable-vaapi && [ -x build/HandBrakeCLI ]; }; then
+            echo "::warning::HandBrakeCLI was built without VA-API"
+            cd .. && rm -rf "HandBrake-$HB_VERSION"
+            tar xjf "HandBrake-$HB_VERSION-source.tar.bz2"
+            cd "HandBrake-$HB_VERSION"
+            build
+          fi
+          mkdir -p "$RUNNER_TEMP/hb-linux"
+          cp build/HandBrakeCLI "$RUNNER_TEMP/hb-linux/HandBrakeCLI"
+
+      # Save immediately so a later failure in this job doesn't discard a ~16 min build.
+      - name: Save HandBrakeCLI cache (Linux)
+        if: runner.os == 'Linux' && steps.hbcache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/hb-linux/HandBrakeCLI
+          key: ${{ steps.hbcache.outputs.cache-primary-key }}
+
+      - name: Install HandBrakeCLI sidecar (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          mkdir -p src-tauri/binaries
+          cp "$RUNNER_TEMP/hb-linux/HandBrakeCLI" src-tauri/binaries/HandBrakeCLI-x86_64-unknown-linux-gnu
+          chmod +x src-tauri/binaries/HandBrakeCLI-x86_64-unknown-linux-gnu
+          src-tauri/binaries/HandBrakeCLI-x86_64-unknown-linux-gnu --version 2>/dev/null | sed -n 1p
+          ldd src-tauri/binaries/HandBrakeCLI-x86_64-unknown-linux-gnu | sort
+
+      - name: Build app
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        with:
+          tauriScript: tauri
+          args: ${{ matrix.args }}
+
+      # The AppImage must carry HandBrakeCLI's shared libs, not rely on the host.
+      - name: Verify AppImage bundles HandBrakeCLI and its libraries
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          find src-tauri/target/release/bundle/appimage -maxdepth 1 -type f -name '*.AppImage' -print
+          APPIMAGE="$(find "$GITHUB_WORKSPACE/src-tauri/target/release/bundle/appimage" -maxdepth 1 -type f -name '*.AppImage' -print -quit)"
+          cd "$RUNNER_TEMP" && "$APPIMAGE" --appimage-extract >/dev/null
+          CLI=squashfs-root/usr/bin/HandBrakeCLI
+          test -x "$CLI" || { echo "::error::HandBrakeCLI missing from AppImage"; ls squashfs-root/usr/bin; exit 1; }
+          for lib in libx264 libvpx libass libjansson libopus; do
+            compgen -G "squashfs-root/usr/lib/$lib*" >/dev/null || { echo "::error::$lib not bundled in AppImage"; exit 1; }
+          done
+          LD_LIBRARY_PATH=squashfs-root/usr/lib "$CLI" --version 2>/dev/null | sed -n 1p
+          ! LD_LIBRARY_PATH=squashfs-root/usr/lib ldd "$CLI" | grep "not found"
+
+      # Tauri writes "Shrink Smithy_1.0.0_..."; the release files have no spaces.
+      - name: Give the installer its release name
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          found=(src-tauri/target/{,${{ matrix.target }}/}release/bundle/{dmg/*.dmg,nsis/*.exe,appimage/*.AppImage})
+          [ "${#found[@]}" -eq 1 ] || { echo "::error::expected one installer, found ${#found[@]}: ${found[*]-}"; exit 1; }
+          file="$(basename "${found[0]}" | tr ' ' '-')"
+          case "$file" in
+            Shrink-Smithy_*_aarch64.dmg | Shrink-Smithy_*_x64-setup.exe | Shrink-Smithy_*_amd64.AppImage) ;;
+            *) echo "::error::unexpected file name $file"; exit 1 ;;
+          esac
+          mkdir -p release
+          cp "${found[0]}" "release/$file"
+
+      - name: Attach the installer to the draft release
+        if: github.event_name == 'push'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: gh release upload "$TAG" release/* --clobber
+
+      # Manual runs only: artifacts count against the account's storage quota.
+      - name: Keep the installer of a manual run
+        if: github.event_name != 'push'
+        uses: actions/upload-artifact@v4
+        with:
+          name: bundle-${{ matrix.target }}
+          path: release/*
+          if-no-files-found: error
+          retention-days: 3
+
+  # Runs only when every build succeeded. Otherwise the release stays a draft.
+  publish:
+    name: Publish release
+    needs: build
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      # Smithy Hub finds the files by the ends of their names.
+      - name: Check the files and add SHA256SUMS.txt
+        run: |
+          set -euo pipefail
+          gh release download "$TAG" --dir release
+          cd release
+          rm -f SHA256SUMS.txt
+          name="Shrink-Smithy_${TAG#v}"
+          files=("${name}_aarch64.dmg" "${name}_amd64.AppImage" "${name}_x64-setup.exe")
+          if ! diff <(printf '%s\n' "${files[@]}" | sort) <(printf '%s\n' * | sort); then
+            echo "::error::The draft must have exactly these files: ${files[*]}"
+            exit 1
+          fi
+          sha256sum "${files[@]}" > SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+          gh release upload "$TAG" SHA256SUMS.txt --clobber
+
+      - name: Publish
+        run: gh release edit "$TAG" --draft=false --latest

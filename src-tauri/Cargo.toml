@@ -1,0 +1,40 @@
+[package]
+name = "handbrake-gui"
+version = "1.0.0"
+description = "Make videos smaller with HandBrake"
+edition = "2021"
+license = "GPL-3.0-or-later"
+rust-version = "1.89"
+
+[lib]
+name = "handbrake_gui_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+# On Linux the file windows of the desktop itself (KDE, GNOME…), not GTK's.
+tauri-plugin-dialog = { version = "2", default-features = false, features = ["xdg-portal"] }
+tauri-plugin-single-instance = "2.5"
+tauri-plugin-window-state = "2.5"
+tokio = { version = "1", features = ["process", "io-util", "sync", "rt-multi-thread", "macros", "time"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+dirs = "6"
+uuid = { version = "1", features = ["v4"] }
+# Captions (captions.rs): speech recognition and the download of its model.
+whisper-rs = { version = "0.16", default-features = false }
+sha2 = "0.10"
+ureq = "3"
+# Reads the sound HandBrakeCLI writes for them.
+symphonia = { version = "0.5", default-features = false, features = ["mkv", "flac"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[dev-dependencies]
+tauri = { version = "2", features = ["test"] }
+tempfile = "3"
+regex = "1"

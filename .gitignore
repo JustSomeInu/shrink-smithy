@@ -1,0 +1,4 @@
+/src-tauri/target/
+/src-tauri/gen/schemas/
+/src-tauri/binaries/HandBrakeCLI-*
+.DS_Store
