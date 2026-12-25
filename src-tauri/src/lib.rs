@@ -25,6 +25,7 @@ mod sample;
 mod saved;
 mod space;
 mod subtitles;
+#[allow(dead_code)] // the same file in every app, which use different parts
 mod suite;
 mod update;
 mod watch;
@@ -676,6 +677,7 @@ pub fn run() {
         // First, so that a second copy ends before it does anything else.
         .plugin(tauri_plugin_single_instance::init(|app, args, cwd| open::second_copy(app, &args, &cwd)))
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri::plugin::Builder::<tauri::Wry>::new("language").js_init_script(suite::language_script(suite_dir())).build())
         .plugin(window::check_saved())
         .plugin(window::state())
         .manage(AppState {
