@@ -16,7 +16,7 @@ use crate::{
     advanced::AdvancedSettings,
     cli,
     edit::{self, SourceEdit},
-    failure, finish, fit, hold,
+    failure, finish, fit, frame, hold,
     queue::{self, How, Outcome},
     watch, AppState,
 };
@@ -24,11 +24,21 @@ use crate::{
 pub const EVT_TEST: &str = "test-progress";
 const CLIP_SECS: f64 = 30.0;
 
+/// A finished test clip and where it comes from.
+#[derive(Debug, Clone)]
+pub struct Clip {
+    pub path: PathBuf,
+    pub input: String,
+    /// Where in the source it begins, in seconds.
+    pub start: f64,
+    pub picture: frame::Picture,
+}
+
 #[derive(Default)]
 pub struct Samples {
     active: Option<Arc<Notify>>,
     dir: Option<PathBuf>,
-    clips: HashMap<String, PathBuf>,
+    clips: HashMap<String, Clip>,
 }
 
 impl Samples {
@@ -37,7 +47,11 @@ impl Samples {
     }
 
     pub fn clip(&self, id: &str) -> Option<PathBuf> {
-        self.clips.get(id).cloned()
+        self.clips.get(id).map(|c| c.path.clone())
+    }
+
+    pub fn get(&self, id: &str) -> Option<Clip> {
+        self.clips.get(id).filter(|c| c.path.exists()).cloned()
     }
 }
 
@@ -159,7 +173,8 @@ async fn encode<R: Runtime>(
     };
     let limit = media.as_ref().map(|(target, m)| (*target, fit::Try::First, m));
     let (mut args, _) = how.untrimmed_args(&state, input, &out, limit).await?;
-    clip_edit(edit, duration).apply(&mut args, "")?;
+    let part = clip_edit(edit, duration);
+    part.apply(&mut args, "")?;
 
     // Time only the encoding itself: scanning takes as long for a clip as for the whole source.
     let mut encoding_since: Option<Instant> = None;
@@ -183,7 +198,15 @@ async fn encode<R: Runtime>(
     let (_, duration) = edit.range(duration);
     let (_, clip_secs) = clip_window(duration);
     let clip_size = std::fs::metadata(&out).map_err(|e| format!("{}: {e}", out.display()))?.len();
-    state.samples.lock().unwrap().clips.insert(id.to_string(), out);
+    state.samples.lock().unwrap().clips.insert(
+        id.to_string(),
+        Clip {
+            path: out,
+            input: input.to_string(),
+            start: part.start.unwrap_or(0.0),
+            picture: frame::Picture::from_log(&log.lock().unwrap().text()),
+        },
+    );
     Ok(Some(TestResult {
         id: id.to_string(),
         label: describe(&args, edit),
@@ -204,8 +227,8 @@ pub fn cancel(samples: &SharedSamples) {
 pub fn discard(samples: &SharedSamples, ids: &[String]) {
     let mut s = samples.lock().unwrap();
     for id in ids {
-        if let Some(p) = s.clips.remove(id) {
-            let _ = std::fs::remove_file(p);
+        if let Some(c) = s.clips.remove(id) {
+            let _ = std::fs::remove_file(c.path);
         }
     }
 }

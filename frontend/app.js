@@ -422,8 +422,10 @@ function testResults(s) {
       <span>${t("EST")} <b>${fmtBytes(r.est_size)}</b></span>
       ${s.info.size_bytes ? changeTag(s.info.size_bytes, r.est_size) : "<span></span>"}
       <span>${t("TIME")} <b>${fmtDuration(r.est_secs)}</b></span>
-      <button class="btn btn-ghost" title="${t("Open the {n} s clip in the video player", { n: Math.round(r.clip_secs) })}">${t("Open")}</button>`;
-    row.querySelector("button").addEventListener("click", () =>
+      <button class="btn cmp-btn" title="${t("Hold the original and the result side by side")}">${t("Compare")}</button>
+      <button class="btn btn-ghost open-btn" title="${t("Open the {n} s clip in the video player", { n: Math.round(r.clip_secs) })}">${t("Open")}</button>`;
+    row.querySelector(".cmp-btn").addEventListener("click", () => openCompare(s, r));
+    row.querySelector(".open-btn").addEventListener("click", () =>
       invoke("open_test", { id: r.id }).catch((e) => fail(e)));
     box.append(row);
   }

@@ -265,6 +265,14 @@ async fn source_frame(app: AppHandle, path: String, at: f64) -> Result<tauri::ip
     Ok(tauri::ipc::Response::new(frame::grab(&app, &path, at).await?.unwrap_or_default()))
 }
 
+/// A moment of a test clip and the source around it (see `frame::compare`), packed;
+/// empty when a newer request replaced it.
+#[tauri::command]
+async fn compare_frames(app: AppHandle, id: String, at: f64, fps: f64) -> Result<tauri::ipc::Response, String> {
+    let found = frame::compare(&app, &id, at, fps).await?.unwrap_or_default();
+    Ok(tauri::ipc::Response::new(frame::pack(&found)))
+}
+
 #[tauri::command]
 fn cancel_frame(state: State<'_, AppState>) {
     frame::cancel(&state.frame);
@@ -715,6 +723,7 @@ pub fn run() {
             start_queue,
             disk_space,
             source_frame,
+            compare_frames,
             cancel_frame,
             get_queue,
             cancel_job,
@@ -1159,6 +1168,7 @@ mod e2e {
             (100.0, "compact", None, SourceEdit::default()),
             (10.0, "compact", None, SourceEdit::default()),
             (3.0, "balanced", None, SourceEdit::default()),
+            (0.8, "smallest", None, SourceEdit::default()),
             (1.0, "compact", None, SourceEdit::default()),
             (0.4, "compact", None, SourceEdit::default()),
             (1.5, "archive", None, half.clone()),
@@ -1261,6 +1271,44 @@ mod e2e {
         assert_eq!(std::fs::read_dir(dir).unwrap().count(), 0, "cancelled clip removed");
         sample::cleanup(&state.samples);
         assert!(!dir.exists());
+    }
+
+    /// The pictures to compare have the crop of the test clip and the size of the
+    /// source. `HB_KEEP=/some/dir` keeps them to look at.
+    #[tokio::test]
+    #[ignore]
+    async fn a_test_clip_can_be_compared_with_its_source() {
+        let app = tauri::test::mock_builder()
+            .manage(AppState::default())
+            .build(tauri::test::mock_context(tauri::test::noop_assets()))
+            .unwrap();
+        let handle = app.handle().clone();
+        let state = handle.state::<AppState>();
+        let info = cli::scan(&cli::require_cli().unwrap(), &sample()).await.unwrap();
+        let edit = SourceEdit { crop: Some([40, 60, 32, 64]), start: Some(1.37), end: Some(9.0) };
+        let size = |p: &[u8]| [26, 28].map(|i| u64::from(u16::from_le_bytes([p[i], p[i + 1]]) & 0x3fff));
+        for (n, edit) in [SourceEdit::default(), edit].into_iter().enumerate() {
+            let r = sample::run(&handle, sample(), info.duration_secs, "compact".into(), None, edit.clone()).await.unwrap().unwrap();
+            let [t, b, l, r_] = edit.crop.unwrap_or(info.crop);
+            for at in [0.0, r.clip_secs / 2.0, r.clip_secs - 0.2] {
+                let begun = std::time::Instant::now();
+                let found = frame::compare(&handle, &r.id, at, info.fps).await.unwrap().unwrap();
+                println!("{n} at {at}: {} pictures in {:.1?}, {:?} from {:?}", found.len() - 1, begun.elapsed(), size(&found[1]), size(&found[0]));
+                assert!(found.len() > 3);
+                assert_eq!(size(&found[1]), [info.width - u64::from(l + r_), info.height - u64::from(t + b)]);
+                if let Some(dir) = std::env::var_os("HB_KEEP") {
+                    let dir = std::path::PathBuf::from(dir);
+                    for (i, p) in found.iter().enumerate() {
+                        std::fs::write(dir.join(format!("{n}-{at:.1}-{i}.webp")), p).unwrap();
+                    }
+                }
+            }
+            let (one, two) = tokio::join!(frame::compare(&handle, &r.id, 1.0, info.fps), frame::compare(&handle, &r.id, 2.0, info.fps));
+            assert!(one.unwrap().is_none() && two.unwrap().is_some(), "replaced by the newer request");
+            sample::discard(&state.samples, std::slice::from_ref(&r.id));
+            assert!(frame::compare(&handle, &r.id, 1.0, info.fps).await.is_err());
+        }
+        sample::cleanup(&state.samples);
     }
 
     /// Stills come out as WebP, and a crop and range picked per file reach the output.

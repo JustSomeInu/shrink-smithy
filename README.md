@@ -48,7 +48,7 @@ Applications, or swap the `.AppImage`. Settings are kept.
 1. Drop videos or folders on the window, or press **Add files**.
 2. Pick a goal on the right. The card at the top shows which encoder will be used.
 3. Click **Output folder** to choose where files go. Without a choice they are saved next to the originals.
-4. Press **Encode**. **Test** encodes a short piece first, to check quality and size.
+4. Press **Encode**. **Test** encodes a short piece first, to check quality and size. **Compare** then shows the original and the result of the same moment, with a line to drag between them.
 
 Originals are only read, never changed.
 

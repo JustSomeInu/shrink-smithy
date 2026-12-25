@@ -463,6 +463,40 @@
     </div>
   </div>
 
+  <!-- A test clip beside its source (compare.js) -->
+  <div id="compare" class="editor" role="dialog" aria-modal="true" aria-label="Compare" tabindex="-1" hidden>
+    <div class="panel-head">
+      <h2>Compare</h2>
+      <span id="cmpName" class="ed-name mono"></span>
+      <div class="actions"><button id="cmpClose" class="btn btn-ghost">Close</button></div>
+    </div>
+    <div id="cmpStage" class="ed-stage cmp-stage">
+      <div id="cmpPic" class="cmp-pic" hidden>
+        <img id="cmpOld" alt="" draggable="false" />
+        <img id="cmpNew" alt="" draggable="false" />
+      </div>
+      <span class="cmp-tag mono">Original</span>
+      <span class="cmp-tag right mono">Result</span>
+      <div id="cmpLine" class="cmp-line" role="slider" aria-label="Divider" aria-valuemin="0" aria-valuemax="100" tabindex="0"><i></i></div>
+      <div id="cmpMsg" class="ed-msg mono" role="status"></div>
+    </div>
+    <div class="ed-controls">
+      <div class="ed-row">
+        <span class="micro">MOMENT</span>
+        <button id="cmpPrev" class="btn" title="Previous moment">◀</button>
+        <span id="cmpMoments" class="cmp-group"></span>
+        <button id="cmpNext" class="btn" title="Next moment">▶</button>
+        <span class="ed-gap"></span>
+        <span id="cmpSizes" class="mono cmp-sizes" title="Size of the original and of the finished file, estimated from the test"></span>
+        <span class="ed-gap"></span>
+        <span class="cmp-group">
+          <button id="cmpFit" class="btn">Whole picture</button>
+          <button id="cmpFull" class="btn" title="Every pixel of the original. Drag to move the picture.">100 %</button>
+        </span>
+      </div>
+    </div>
+  </div>
+
   <!-- What HandBrake wrote about one file -->
   <div id="logView" class="editor" role="dialog" aria-modal="true" aria-label="Log" tabindex="-1" hidden>
     <div class="panel-head">
@@ -497,5 +531,6 @@
   <script src="i18n.js"></script>
   <script src="app.js"></script>
   <script src="editor.js"></script>
+  <script src="compare.js"></script>
 </body>
 </html>

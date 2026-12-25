@@ -7,7 +7,7 @@ use std::path::Path;
 use regex::Regex;
 
 /// The same in German.
-const SAME: &[&str] = &["HB", "//", "MIN", "Video", "Audio", "Auto", "English", "Deutsch", "MP4", "MKV", "WebM", "MB", "10 MB", "25 MB", "50 MB", "100 MB"];
+const SAME: &[&str] = &["HB", "//", "MIN", "Video", "Audio", "Auto", "Original", "100 %", "English", "Deutsch", "MP4", "MKV", "WebM", "MB", "10 MB", "25 MB", "50 MB", "100 MB"];
 
 fn read(path: &str) -> String {
     std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join(path)).unwrap()
@@ -36,7 +36,7 @@ fn dictionary() -> BTreeMap<String, String> {
 fn script_texts() -> BTreeSet<String> {
     const TEXT: &str = r#""((?:[^"\\]|\\.)*)""#;
     let mut found = BTreeSet::new();
-    for file in ["../frontend/i18n.js", "../frontend/app.js", "../frontend/editor.js"] {
+    for file in ["../frontend/i18n.js", "../frontend/app.js", "../frontend/editor.js", "../frontend/compare.js"] {
         let code = read(file);
         found.extend(find(&format!(r"\b[tN]\({TEXT}"), &code));
         found.extend(find(&format!(r"\bt\([^,()]*\? N?\(?{TEXT}"), &code));
