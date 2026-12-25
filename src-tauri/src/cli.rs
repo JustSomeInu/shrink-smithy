@@ -135,7 +135,7 @@ pub async fn export_preset(cli: &Path, name: &str, import_file: Option<&str>) ->
     args.extend(["-Z", name, "--preset-export", name, "--preset-export-file", &tmp_s]);
     let log = run_combined(cli, &args).await?;
     let text = std::fs::read_to_string(&tmp).map_err(|_| {
-        let hint = log.lines().filter(|l| l.contains("rror") || l.contains("Invalid")).last().unwrap_or("");
+        let hint = log.lines().rfind(|l| l.contains("rror") || l.contains("Invalid")).unwrap_or("");
         format!("could not load preset '{name}'. {hint}")
     })?;
     let _ = std::fs::remove_file(&tmp);

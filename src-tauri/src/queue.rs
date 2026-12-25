@@ -433,14 +433,14 @@ pub fn cancel<R: Runtime>(app: &AppHandle<R>, id: Option<&str>) {
         let mut q = state.queue.lock().unwrap();
         let mut cancelled = 0;
         for j in q.jobs.iter_mut() {
-            if j.status == Status::Queued && id.map_or(true, |id| j.id == id) {
+            if j.status == Status::Queued && id.is_none_or(|id| j.id == id) {
                 j.status = Status::Cancelled;
                 cancelled += 1;
             }
         }
         q.tally.cancelled += cancelled;
         if let Some((active_id, notify)) = &q.active {
-            if id.map_or(true, |id| id == active_id) {
+            if id.is_none_or(|id| id == active_id) {
                 // notify_one stores a permit, so the signal is never lost.
                 notify.notify_one();
             }
