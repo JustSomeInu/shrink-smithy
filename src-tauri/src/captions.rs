@@ -278,14 +278,37 @@ pub fn samples_from_f32le(bytes: &[u8]) -> Vec<f32> {
     bytes.as_chunks::<4>().0.iter().map(|b| f32::from_le_bytes(*b)).collect()
 }
 
+/// The words that were spoken, one by one.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Transcript {
+    /// Language of the text.
+    pub language: String,
+    /// Empty when no speech was found.
+    pub words: Vec<Word>,
+}
+
 /// Turn speech into captions. `samples` are 16 kHz mono; `progress` gets 0 to 1.
-pub fn transcribe(model: &Path, samples: &[f32], options: &Options, cancel: &Cancel, mut progress: impl FnMut(f32)) -> Result<Captions, Error> {
+pub fn transcribe(model: &Path, samples: &[f32], options: &Options, cancel: &Cancel, progress: impl FnMut(f32)) -> Result<Captions, Error> {
+    let heard = listen(model, samples, options, cancel, progress)?;
+    let length = samples.len() as f64 / RATE as f64;
+    Ok(Captions { cues: build_cues(heard.words, &heard.language, length), language: heard.language })
+}
+
+/// Turn speech into single words with their times, to edit a video by its text.
+#[allow(dead_code)] // not every app does that
+pub fn transcribe_words(model: &Path, samples: &[f32], options: &Options, cancel: &Cancel, progress: impl FnMut(f32)) -> Result<Transcript, Error> {
+    let heard = listen(model, samples, options, cancel, progress)?;
+    Ok(Transcript { words: whole_words(heard.words, &heard.language), language: heard.language })
+}
+
+/// What was said, in the parts the model writes.
+fn listen(model: &Path, samples: &[f32], options: &Options, cancel: &Cancel, mut progress: impl FnMut(f32)) -> Result<Transcript, Error> {
     supported()?;
     if let Some(l) = options.language.as_deref().filter(|l| whisper_rs::get_lang_id(l).is_none()) {
         return Err(failed(format!("Unknown language: {l}")));
     }
     stopped(cancel)?;
-    let empty = |language: &str| Captions { language: language.into(), cues: Vec::new() };
+    let empty = |language: &str| Transcript { language: language.into(), words: Vec::new() };
     let (packed, joints) = shorten_silence(samples);
     if packed.len() < RATE / 5 {
         return Ok(empty(if options.translate { "en" } else { options.language.as_deref().unwrap_or("und") }));
@@ -341,8 +364,7 @@ pub fn transcribe(model: &Path, samples: &[f32], options: &Options, cancel: &Can
         (w.start, w.end) = (original_time(&joints, w.start), original_time(&joints, w.end - 0.01).max(original_time(&joints, w.start)));
         w
     });
-    let length = samples.len() as f64 / RATE as f64;
-    Ok(Captions { language: text_language.into(), cues: build_cues(words.collect(), text_language, length) })
+    Ok(Transcript { language: text_language.into(), words: words.collect() })
 }
 
 /// Parts of at most half a minute, which is what a model hears at once. They end
@@ -398,11 +420,11 @@ fn detect_language(state: &mut WhisperState, samples: &[f32], threads: usize, ca
 
 /// One word (or part of one, in languages without spaces) with its times.
 #[derive(Debug, Clone, PartialEq)]
-struct Word {
+pub struct Word {
     /// Includes the space before it, if there is one.
-    text: String,
-    start: f64,
-    end: f64,
+    pub text: String,
+    pub start: f64,
+    pub end: f64,
 }
 
 struct Spoken {
@@ -580,12 +602,14 @@ const MAX_LENGTH: f64 = 7.0;
 const PAUSE: f64 = 1.2;
 const MIN_LENGTH: f64 = 1.0;
 
-/// Put words together to captions of at most two lines, ended at sentences and
-/// pauses where possible.
-fn build_cues(parts: Vec<Word>, language: &str, length: f64) -> Vec<Cue> {
-    let spaceless = matches!(language, "zh" | "ja" | "yue" | "th" | "lo" | "km" | "my" | "bo");
-    // Full-width characters are twice as wide.
-    let line = if matches!(language, "zh" | "ja" | "yue" | "ko") { LINE / 2 } else { LINE };
+/// Written without spaces between words.
+fn is_spaceless(language: &str) -> bool {
+    matches!(language, "zh" | "ja" | "yue" | "th" | "lo" | "km" | "my" | "bo")
+}
+
+/// Join the parts of words, and what punctuation follows them.
+fn whole_words(parts: Vec<Word>, language: &str) -> Vec<Word> {
+    let spaceless = is_spaceless(language);
     let mut words: Vec<Word> = Vec::new();
     for w in parts {
         match words.last_mut() {
@@ -597,6 +621,16 @@ fn build_cues(parts: Vec<Word>, language: &str, length: f64) -> Vec<Cue> {
         }
     }
     words.retain(|w| !w.text.trim().is_empty());
+    words
+}
+
+/// Put words together to captions of at most two lines, ended at sentences and
+/// pauses where possible.
+fn build_cues(parts: Vec<Word>, language: &str, length: f64) -> Vec<Cue> {
+    let spaceless = is_spaceless(language);
+    // Full-width characters are twice as wide.
+    let line = if matches!(language, "zh" | "ja" | "yue" | "ko") { LINE / 2 } else { LINE };
+    let words = whole_words(parts, language);
 
     let mut groups: Vec<Vec<Word>> = Vec::new();
     for w in words {
@@ -750,6 +784,10 @@ mod tests {
         assert_eq!(cues.iter().map(|c| c.text.as_str()).collect::<Vec<_>>(), ["Größe.", "Danach"]);
         assert_eq!((cues[0].start, cues[0].end), (0.0, 1.0), "stays long enough to read");
         assert_eq!(cues[1].end, 5.2, "ends with the file");
+        let whole = whole_words(vec![word(" Grö", 0.0, 0.2), word("ße", 0.2, 0.4), word(".", 0.4, 0.4), word(" ", 1.0, 1.0), word(" Danach", 5.0, 5.4)], "de");
+        assert_eq!(whole, [word(" Größe.", 0.0, 0.4), word(" Danach", 5.0, 5.4)]);
+        assert_eq!(whole_words(vec![word("語", 0.0, 0.1), word("語", 0.1, 0.2)], "ja").len(), 2);
+
         let cjk = build_cues((0..60).map(|i| word("語", i as f64 * 0.1, i as f64 * 0.1 + 0.1)).collect(), "ja", 60.0);
         assert!(cjk.iter().all(|c| c.text.lines().count() <= 2 && c.text.lines().all(|l| l.chars().count() <= LINE / 2)), "{cjk:?}");
     }
