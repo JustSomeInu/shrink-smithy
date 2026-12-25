@@ -42,6 +42,11 @@
       { "ext": ["flv"], "name": "Flash video", "mimeType": "video/x-flv", "role": "Viewer", "rank": "Alternate" },
       { "ext": ["mpg", "mpeg"], "name": "MPEG video", "mimeType": "video/mpeg", "role": "Viewer", "rank": "Alternate" }
     ],
+    "macOS": {
+      "signingIdentity": "-",
+      "minimumSystemVersion": "11.0",
+      "hardenedRuntime": false
+    },
     "windows": {
       "nsis": {
         "installMode": "currentUser"
