@@ -175,6 +175,7 @@ function presetEncoder(id) {
     case "archive": return hw.available_encoders.includes("x265_10bit") ? "x265_10bit" : "x265";
     case "compact": return "x264";
     case "h264_1080p": return valid && is264(valid) ? valid : hw.h264_encoder;
+    case "smallest": return valid?.includes("av1") ? valid : hw.available_encoders.includes("svt_av1_10bit") ? "svt_av1_10bit" : "svt_av1";
   }
   return "";
 }

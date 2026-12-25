@@ -110,6 +110,9 @@ const DE = {
   "1080p Universal H.264": "1080p Universal H.264",
   "Plays on practically any device, at most 1080p.": "Läuft fast überall, höchstens 1080p.",
   "H.264 High at max 1080p. Plays on practically anything.": "H.264 High mit höchstens 1080p. Läuft praktisch überall.",
+  "Smallest file": "Kleinste Datei",
+  "Much smaller still, but takes longer. Older devices may not play it.": "Noch deutlich kleiner, dauert aber länger. Ältere Geräte spielen es eventuell nicht ab.",
+  "10-bit AV1 (SVT-AV1), RF 34, speed 6. Source resolution, 96 kbps AAC stereo.": "10-Bit-AV1 (SVT-AV1), RF 34, Tempo 6. Originalauflösung, AAC-Stereo mit 96 kbit/s.",
   // Output
   "OUTPUT FOLDER": "ZIELORDNER",
   "Same as source": "Wie die Quelle",

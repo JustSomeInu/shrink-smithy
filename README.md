@@ -6,7 +6,7 @@
 
 ## What it does
 
-- Four clear goals, from "Balanced" to "Compact Web / Discord". Advanced has the finer settings.
+- Five clear goals, from "Balanced" to "Smallest file" (AV1: takes longer, and older devices may not play it). Advanced has the finer settings.
 - Uses the graphics card where HandBrake supports it, otherwise the processor.
 - Keeps videos under a size, for example 10 MB for a chat.
 - Crop and trim on real frames, a queue that survives restarts, and a folder it can watch.

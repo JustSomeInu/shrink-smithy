@@ -41,6 +41,13 @@ pub const PRESETS: &[PresetInfo] = &[
         detail: "H.264 High at max 1080p. Plays on practically anything.",
         container: "mp4",
     },
+    PresetInfo {
+        id: "smallest",
+        name: "Smallest file",
+        description: "Much smaller still, but takes longer. Older devices may not play it.",
+        detail: "10-bit AV1 (SVT-AV1), RF 34, speed 6. Source resolution, 96 kbps AAC stereo.",
+        container: "mp4",
+    },
 ];
 
 pub fn find(id: &str) -> Option<&'static PresetInfo> {
@@ -82,6 +89,20 @@ fn is_h264(e: &str) -> bool {
 }
 fn is_h265(e: &str) -> bool {
     e.contains("h265") || e.starts_with("x265")
+}
+fn is_av1(e: &str) -> bool {
+    e.contains("av1")
+}
+
+/// Quality for the smallest file. Every AV1 encoder counts differently.
+fn av1_quality(encoder: &str) -> &'static str {
+    match encoder.split('_').next().unwrap_or("") {
+        "svt" => "34",
+        "nvenc" => "36",   // 1–63
+        "vce" => "130",    // 0–255
+        "mf" | "vt" => "45", // 0–100, higher is better
+        _ => "30",         // 0–51
+    }
 }
 
 /// Encoders the presets should use, after applying the user's override.
@@ -151,6 +172,16 @@ pub fn build_args(preset_id: &str, input: &str, output: &str, enc: &EncoderChoic
             push(&["--maxWidth", "1920", "--maxHeight", "1080"]);
             push(&["-E", "av_aac", "-B", "160", "--mixdown", "stereo", "--optimize"]);
         }
+        "smallest" => {
+            // Only an encoder that makes AV1 can take the place of SVT-AV1 here.
+            let own = enc.override_encoder.as_deref().filter(|e| is_av1(e));
+            let e = own.unwrap_or(if enc.has("svt_av1_10bit") { "svt_av1_10bit" } else { "svt_av1" });
+            push(&["-f", "av_mp4", "-e", e, "-q", av1_quality(e)]);
+            if e.starts_with("svt") {
+                push(&["--encoder-preset", "6"]);
+            }
+            push(&["-E", "av_aac", "-B", "96", "--mixdown", "stereo", "--optimize"]);
+        }
         other => return Err(format!("unknown preset '{other}'")),
     }
     Ok(a)
@@ -202,6 +233,22 @@ mod tests {
         assert_eq!(arg_after(&a, "-e"), "x265_10bit");
         assert_eq!(arg_after(&a, "-f"), "av_mkv");
         assert!(a.contains(&"--all-audio".to_string()));
+    }
+
+    #[test]
+    fn smallest_is_av1_whatever_else_is_chosen() {
+        let with = |o: Option<&str>| {
+            let av = ["x265", "svt_av1", "svt_av1_10bit", "nvenc_av1", "nvenc_h265"].map(String::from).to_vec();
+            build_args("smallest", "i", "o", &EncoderChoice::new("nvenc_h265", "x264", o, av)).unwrap()
+        };
+        let a = with(None);
+        assert_eq!((arg_after(&a, "-e").as_str(), arg_after(&a, "-q").as_str()), ("svt_av1_10bit", "34"));
+        assert_eq!(arg_after(&a, "--encoder-preset"), "6");
+        assert_eq!(arg_after(&with(Some("nvenc_h265")), "-e"), "svt_av1_10bit");
+        let a = with(Some("nvenc_av1"));
+        assert_eq!((arg_after(&a, "-e").as_str(), arg_after(&a, "-q").as_str()), ("nvenc_av1", "36"));
+        assert!(!a.contains(&"--encoder-preset".to_string()), "speeds are named differently there");
+        assert_eq!(arg_after(&build_args("smallest", "i", "o", &choice(None)).unwrap(), "-e"), "svt_av1");
     }
 
     #[test]
