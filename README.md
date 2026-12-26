@@ -2,6 +2,8 @@
 
 **Make videos smaller with HandBrake, without its hundred switches.** For macOS, Windows and Linux, in English and German.
 
+English · [Deutsch](README.de.md)
+
 ![Shrink Smithy](assets/screenshot.webp)
 
 ## What it does
@@ -51,6 +53,78 @@ Applications, or swap the `.AppImage`. Settings are kept.
 4. Press **Encode**. **Test** encodes a short piece first, to check quality and size. **Compare** then shows the original and the result of the same moment, with a line to drag between them.
 
 Originals are only read, never changed.
+
+## Settings explained
+
+**Simple** asks for a goal and does the rest. **Advanced** shows HandBrake's own settings in four tabs.
+
+### Goals (Simple)
+
+| Goal | When to choose it |
+| --- | --- |
+| Balanced (GPU Fast) | The normal choice. Good quality, much smaller, and fast on a graphics card. Uses H.265. |
+| High Quality Archive | For keeping. Slow and close to the original, with all audio and subtitle tracks, as MKV. |
+| Compact Web / Discord | For chats and websites. At most 720p and 30 frames per second. |
+| 1080p Universal H.264 | Plays on practically any device, also old ones. At most 1080p. |
+| Smallest file | Smaller still with AV1, but slower. Older devices may not play it. |
+
+**Encoder**, at the top, is normally **Auto**: the graphics card if it can do it, otherwise the processor.
+Choose one by hand only if the automatic choice causes trouble.
+
+### For every encode
+
+| Setting | What it means |
+| --- | --- |
+| Output folder | Where results go. **Same as source** puts them next to the original. |
+| Fit under | The largest size a file may have: 10, 25, 50, 100 MB or your own number. See [below](#fit-under-a-size). |
+| Create captions | Turns speech into subtitles. The list beside it sets the spoken language. |
+| Filename suffix | Added to the name so the original stays, for example `clip_hb.mp4`. |
+| Watch folder | Adds new videos that appear in a folder. **Start automatically** also encodes them. |
+| Pause on battery | Waits while a laptop runs on battery. Off at first. |
+| Tell me about new versions | Asks GitHub once per start. On at first. |
+
+### Advanced: Summary & Presets
+
+| Setting | What it means |
+| --- | --- |
+| HandBrake preset | Loads one of HandBrake's presets, or one from a `.json` file, as a starting point. |
+| My presets | Saves the current settings under a name. |
+| Container | The file type. **MP4** (at first) plays nearly everywhere, **MKV** holds the most kinds of tracks, **WebM** is for websites. |
+| Web Optimized | Lets an MP4 start playing before it is fully loaded. |
+| Align A/V start | Makes picture and sound begin at the same moment. |
+| Chapter markers | Keeps the chapters of the original. |
+
+### Advanced: Dimensions & Filters
+
+| Setting | What it means |
+| --- | --- |
+| Max resolution | Makes larger videos smaller. **Source** keeps the size. |
+| Crop | **Auto** cuts off black bars, **None** keeps the whole picture, **Custom** takes your own numbers. |
+| Decomb | Removes the comb-like lines of old TV and camcorder recordings. |
+| Denoise | Smooths grain, which also saves space. **HQDN3D** is fast, **NLMeans** is better and slow. Too much looks soft. |
+| Sharpen | Makes edges crisper with **Unsharp** or **LapSharp**. |
+
+### Advanced: Video
+
+| Setting | What it means |
+| --- | --- |
+| Encoder | The format and what computes it. Names with **x264**, **x265** or **SVT** use the processor: slower, but smaller at the same quality. |
+| Constant Quality | Keeps the quality even and lets the size vary. This is usually the right choice. The text below the slider says which direction is better. |
+| Average Bitrate | Keeps the size predictable and lets the quality vary, in kilobits per second. |
+| Preset | Speed of the encoder. Slower makes smaller files. |
+| Tune, Profile, Level | For special material or old players. Leave them alone if in doubt. |
+| Framerate | Keep the source's, or choose a number. **Peak** treats it as the upper limit, **Constant** uses it throughout. |
+| Extra encoder options, Extra CLI flags | For people who know HandBrake's command line. |
+
+### Advanced: Audio & Subtitles
+
+| Setting | What it means |
+| --- | --- |
+| Audio tracks | One row per track, with codec, bitrate, channels (**Mixdown**) and sample rate. **Auto Passthru** copies the sound unchanged. |
+| Subtitles | Which tracks to keep. **Burn in** draws them into the picture for good, **Default** switches them on when playback starts. An `.srt` file can be added. |
+| Speech model | For captions: **Small** (190 MB), **Medium** (540 MB) or **Large (turbo)** (570 MB). Larger ones make fewer mistakes and take longer. |
+| Translate to English | Writes the captions in English. Not possible with Large (turbo). |
+| Burn into the picture | Makes the captions part of the picture, so they cannot be switched off. |
 
 ## Privacy
 
@@ -179,7 +253,7 @@ HB_SAMPLE=/path/to/short-clip.mov cargo test -- --ignored
 Set the version in `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml`, commit, and push the tag `v<version>`.
 `.github/workflows/build-releases.yml` stops if the two do not match. It builds the three files into a draft,
 adds `SHA256SUMS.txt` and publishes the release once every build has succeeded. Started by hand,
-the workflow only builds and keeps the files for a few days, without a release.
+the workflow only builds and tests; it keeps nothing.
 
 The workflow puts the official HandBrakeCLI into every build. HandBrake has no Linux program to
 download, so there it is built from the official source release.
