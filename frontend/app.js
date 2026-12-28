@@ -9,10 +9,10 @@ const state = {
   hw: null,
   config: null,
   presets: [],
-  /** path -> { path, status: 'scanning'|'ready'|'error', info?, error?, tests?, edit? } */
+  /** path -> { path, status: 'scanning'|'ready'|'error', info?, error?, tests?, edit?, savings? } */
   sources: new Map(),
   jobs: [],
-  /** Running test encode: { path, progress }. */
+  /** Running test encode: { path, progress }, or for the savings of the list: { savings: { done, of, progress } }. */
   testing: null,
   /** Advanced Mode settings (mirrors AdvancedSettings in advanced.rs). */
   adv: null,
@@ -227,6 +227,7 @@ function renderSettings() {
   $("pauseOnBattery").checked = c.pause_on_battery;
   schedulePreview();
   scheduleSpace();
+  renderSavings();
 }
 
 function renderPresets() {
@@ -302,7 +303,7 @@ function renderSources() {
     }
     li.innerHTML = `
       <div><div class="name">${esc(basename(s.path))}</div><div class="meta">${meta}</div></div>
-      <div class="src-actions">${badge}<button class="btn edit-btn" title="${t("Crop and trim this file")}">${t("Edit")}</button><button class="btn test-btn"></button></div>
+      <div class="src-actions"><span class="src-est mono" data-path="${esc(s.path)}"></span>${badge}<button class="btn edit-btn" title="${t("Crop and trim this file")}">${t("Edit")}</button><button class="btn test-btn"></button></div>
       <button class="btn btn-ghost icon-btn remove" title="${t("Remove")}">×</button>`;
     li.querySelector(".remove").addEventListener("click", () => {
       dropSources([s.path]);
@@ -396,11 +397,14 @@ function dropSources(paths) {
   if (ids.length) invoke("discard_tests", { ids }).catch(() => {});
   if (state.testing && paths.includes(state.testing.path)) invoke("cancel_test").catch(() => {});
   paths.forEach((p) => state.sources.delete(p));
+  if (state.testing?.savings && !state.sources.size) invoke("cancel_test").catch(() => {});
 }
 
+const queueBusy = () => state.hold.reason !== "restored" &&
+  state.jobs.some((j) => j.status === "queued" || j.status === "running");
+
 function renderTestButtons() {
-  const busy = state.hold.reason !== "restored" &&
-    state.jobs.some((j) => j.status === "queued" || j.status === "running");
+  const busy = queueBusy();
   document.querySelectorAll(".test-btn").forEach((b) => {
     const own = state.testing?.path === b.dataset.path;
     b.textContent = own ? `■ ${Math.floor(state.testing.progress)}%` : t("Test");
@@ -410,6 +414,7 @@ function renderTestButtons() {
       : busy ? t("Test encodes are available when the queue is idle")
       : t("Encode 30 seconds from the middle with the current settings to check quality and projected size");
   });
+  renderSavings();
 }
 
 function testResults(s) {
@@ -459,6 +464,94 @@ async function testEncode(path) {
     state.testing = null;
     renderSources();
   }
+}
+
+// ── Savings of the whole list ──────────────────────────
+let savingsSeq = 0;
+
+/** What a measurement depends on. One made with other settings counts again once those are back. */
+const savingsKey = (s) => JSON.stringify([
+  isAdvanced() ? state.adv : [state.config.preset, state.config.encoder_override],
+  state.config.fit_mb, s.edit ?? null,
+]);
+const savingsSources = () => [...state.sources.values()].filter((s) => s.status === "ready")
+  .map((s) => ({ media: s.info, edit: s.edit ?? null, measured: s.savings?.[savingsKey(s)] ?? null }));
+
+async function renderSavings() {
+  if (!state.config || (isAdvanced() && !state.adv)) return;
+  const seq = ++savingsSeq;
+  const sources = savingsSources();
+  const running = state.testing?.savings;
+  $("savings").hidden = !sources.length;
+  if (!sources.length) return;
+
+  const by = new Map(sources.map((s) => [s.media.path, s]));
+  document.querySelectorAll(".src-est").forEach((el) => {
+    const s = by.get(el.dataset.path);
+    el.innerHTML = s?.measured ? `≈ ${fmtBytes(s.measured.size)} ${changeTag(s.media.size_bytes, s.measured.size)}` : "";
+    el.title = s?.measured ? t("Estimated size of the finished file") : "";
+  });
+
+  const total = sources.some((s) => s.measured) ? await invoke("savings_total", { sources }).catch(() => null) : null;
+  if (seq !== savingsSeq) return; // a newer call superseded this one
+  const btn = $("savingsBtn");
+  btn.textContent = running ? `■ ${Math.floor(running.progress)}%`
+    : total && total.measured < total.videos ? t("Estimate more exactly") : t("Estimate savings");
+  btn.classList.toggle("btn-danger", !!running);
+  btn.hidden = !running && !!total && total.measured === total.videos;
+  btn.disabled = !running && (!!state.testing || queueBusy() || !state.hw);
+  btn.title = running ? t("Cancel. What was measured so far is kept.")
+    : queueBusy() ? t("Test encodes are available when the queue is idle")
+    : t("Encodes short pieces of up to 12 videos with the current settings and works out the others. This takes a while.");
+
+  const less = total && total.before - total.after;
+  $("savingsText").innerHTML = total
+    ? `<b class="${less < 0 ? "grew" : "saved"}">${esc(less < 0 ? t("about {size} more", { size: fmtBytes(-less) }) : t("about {size} less", { size: fmtBytes(less) }))}</b>` +
+      ` (${fmtChange(total.before, total.after)}) · ${esc(t("takes about {time}", { time: fmtDuration(total.secs) }))}`
+    : "";
+  const grow = sources.filter((s) => s.measured && s.measured.size > s.media.size_bytes);
+  const notes = [];
+  if (running) notes.push(t("Measuring video {n} of {total}", { n: Math.min(running.done + 1, running.of), total: running.of }));
+  else if (total && total.measured < total.videos) notes.push(t("{n} of {total} videos measured", { n: total.measured, total: total.videos }));
+  if (grow.length) notes.push(tn(grow.length, "{n} video would get larger", "{n} videos would get larger"));
+  $("savingsNote").textContent = notes.join(" · ");
+  $("savingsInfo").title = total ? [
+    t("{before} now, about {after} afterwards", { before: fmtBytes(total.before), after: fmtBytes(total.after) }),
+    t("The originals are kept, so the space is only free once they are deleted."),
+    ...grow.map((s) => t("Would get larger: {name}", { name: basename(s.media.path) })),
+  ].join("\n") : "";
+}
+
+async function measureSavings() {
+  if (state.testing) return state.testing.savings && invoke("cancel_test").catch((e) => fail(e));
+  state.testing = { savings: { done: 0, of: 0, progress: 0 } };
+  renderSources();
+  try {
+    await saving; // the backend reads the size limit and the encoder from the saved settings
+    const sources = savingsSources();
+    const keys = new Map(sources.map(({ media }) => [media.path, savingsKey(state.sources.get(media.path))]));
+    state.testing.savings.of = sources.length;
+    state.testing.savings.keys = keys;
+    const errors = await invoke("measure_savings", {
+      sources, preset: state.config.preset, advanced: isAdvanced() ? state.adv : null,
+    });
+    if (errors.length) fail(errors[0], N("Not every video could be measured: {error}"));
+  } catch (e) {
+    fail(e, N("Test encode failed: {error}"));
+  } finally {
+    state.testing = null;
+    renderSources();
+  }
+}
+
+function onSavings(p) {
+  const running = state.testing?.savings;
+  if (!running) return;
+  Object.assign(running, { done: p.done, of: p.of, progress: p.progress });
+  const s = state.sources.get(p.path);
+  // Kept under the settings it was made with, which may have changed meanwhile.
+  if (p.measured && s) s.savings = { ...s.savings, [running.keys.get(p.path)]: p.measured };
+  renderSavings();
 }
 
 // ── Queue ──────────────────────────────────────────────
@@ -1030,6 +1123,7 @@ async function init() {
   };
   $("encoderOverride").onchange = (e) => saveConfig({ encoder_override: e.target.value || null });
   $("startBtn").onclick = startEncode;
+  $("savingsBtn").onclick = measureSavings;
   $("pauseQueue").onclick = () =>
     invoke("set_paused", { paused: state.hold.reason !== "user" }).catch((e) => fail(e));
   document.querySelectorAll("[data-finish]").forEach((el) => {
@@ -1096,6 +1190,7 @@ async function init() {
     state.testing.progress = e.payload.progress;
     renderTestButtons();
   });
+  await listen("savings-progress", (e) => onSavings(e.payload));
   await setupDragDrop();
   // Files opened with the app go the same way as dropped ones.
   const takeOpened = async () => {

@@ -297,6 +297,14 @@ select:disabled { opacity: 0.5; }
 .empty { padding: 18px 0; text-align: center; border: 0 !important; }
 
 /* ── Watch folder ─────────────────────────────────── */
+.savings { border-top: 1px solid var(--border); padding: 7px 14px; display: flex; align-items: center; gap: 12px; flex-shrink: 0; }
+.savings[hidden] { display: none; }
+.savings-info { flex: 1; min-width: 0; font-size: 12px; line-height: 1.4; }
+.savings-info b { font-weight: 600; }
+.savings-note { font-size: 11px; color: var(--muted); }
+.savings .btn { height: 26px; padding: 0 10px; flex-shrink: 0; font-variant-numeric: tabular-nums; }
+.src-est { font-size: 11px; color: var(--muted); white-space: nowrap; }
+.src-est:empty { display: none; }
 .watch { border-top: 1px solid var(--border); padding: 7px 14px; display: flex; flex-direction: column; gap: 6px; flex-shrink: 0; }
 .watch-row { display: flex; align-items: center; gap: 8px; }
 .watch-row .micro { flex-shrink: 0; }
@@ -734,6 +742,7 @@ table.tracks { width: 100%; border-collapse: collapse; margin-top: 6px; }
   .mode-advanced .queue .panel-head .btn { padding: 0 6px; }
   .mode-advanced .queue .panel-head .actions { gap: 4px; }
   .mode-advanced .src-actions .badge:not(.scanning):not(.error) { display: none; }
+  .mode-advanced .src-est { display: none; }
   .workstation .dock { grid-template-columns: minmax(0, 1fr) 120px 170px; }
   .workstation .dock .field { min-width: 0; }
   .workstation .dock .btn-primary { letter-spacing: 0; padding: 0 6px; }

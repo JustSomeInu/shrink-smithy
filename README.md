@@ -51,6 +51,7 @@ Applications, or swap the `.AppImage`. Settings are kept.
 2. Pick a goal on the right. The card at the top shows which encoder will be used.
 3. Click **Output folder** to choose where files go. Without a choice they are saved next to the originals.
 4. Press **Encode**. **Test** encodes a short piece first, to check quality and size. **Compare** then shows the original and the result of the same moment, with a line to drag between them.
+   **Estimate savings** does the sums for everything in the list, see [below](#estimate-savings).
 
 Originals are only read, never changed.
 
@@ -188,6 +189,16 @@ The queue says why in plain words, for example that the drive is full or the sou
 be read. Advanced has the complete HandBrake log of each file. "Copy report" copies the app
 version, system, error and the end of the log, without your home folder, file names,
 passwords or link details; nothing is sent.
+
+### Estimate savings
+
+Add a folder and press **Estimate savings** under the list. The app encodes three pieces of
+10 seconds from up to 12 videos, spread over small and large ones, and works out the others from
+those. It then says how much smaller everything would be, how long the encode would take, and
+which of the measured videos would get larger. **Estimate more exactly** measures 12 more. The
+estimate belongs to the chosen goal: pick another one to compare, and the first comes back when
+you return to it. Nothing is saved, and Cancel keeps what was measured so far. The time does not
+include captions. Originals are never deleted, so the space is only free once you delete them.
 
 ### Fit under a size
 
