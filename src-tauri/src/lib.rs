@@ -23,6 +23,7 @@ mod queue;
 mod report;
 mod sample;
 mod saved;
+mod savings;
 mod space;
 mod subtitles;
 #[allow(dead_code)] // the same file in every app, which use different parts
@@ -306,6 +307,25 @@ async fn open_test(state: State<'_, AppState>, id: String) -> Result<(), String>
 #[tauri::command]
 fn discard_tests(state: State<'_, AppState>, ids: Vec<String>) {
     sample::discard(&state.samples, &ids);
+}
+
+/// Encodes short pieces of some of the videos to tell what the whole list would save;
+/// `cancel_test` ends it. Returns what went wrong with single videos.
+#[tauri::command]
+async fn measure_savings(
+    app: AppHandle,
+    sources: Vec<savings::Source>,
+    preset: String,
+    advanced: Option<advanced::AdvancedSettings>,
+) -> Result<Vec<String>, String> {
+    savings::run(&app, sources, preset, advanced).await
+}
+
+/// What the whole list would come to, from what was measured so far.
+#[tauri::command]
+fn savings_total(state: State<'_, AppState>, sources: Vec<savings::Source>) -> Option<savings::Total> {
+    let most = state.config.lock().unwrap().fit_mb.map(|mb| mb * fit::MB);
+    savings::total(&sources, most)
 }
 
 // ── Advanced Mode ──────────────────────────────────────
@@ -743,6 +763,8 @@ pub fn run() {
             cancel_test,
             open_test,
             discard_tests,
+            measure_savings,
+            savings_total,
             app_info,
             list_hb_presets,
             import_preset_file,

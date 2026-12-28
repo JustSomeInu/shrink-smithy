@@ -149,7 +149,7 @@ pub struct Progress {
 
 impl Progress {
     /// Progress over all passes.
-    fn overall(&self) -> f64 {
+    pub fn overall(&self) -> f64 {
         (self.pass.max(1) - 1) as f64 / self.pass_count.max(1) as f64 * 100.0 + self.progress / self.pass_count.max(1) as f64
     }
 }

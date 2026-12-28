@@ -121,27 +121,35 @@ pub async fn run<R: Runtime>(
     if !(duration.is_finite() && duration > 0.0) {
         return Err("the length of this source is unknown, so it cannot be tested".into());
     }
+    let (cancel, dir) = begin(app)?;
+    let id = uuid::Uuid::new_v4().to_string();
+    let result = encode(app, &id, &dir, &input, duration, &preset, settings, &edit, &cancel).await;
+    end(app);
+    result
+}
+
+/// Keeps the queue from starting until `end`, and gives what cancels the test and the
+/// folder for its clips.
+pub fn begin<R: Runtime>(app: &AppHandle<R>) -> Result<(Arc<Notify>, PathBuf), String> {
     let state = app.state::<AppState>();
     // A queue left from the last time does nothing until it is started.
     if state.queue.lock().unwrap().is_busy() && state.hold.reason() != Some(hold::Reason::Restored) {
         return Err("wait for the queue to finish before running a test encode".into());
     }
-    let id = uuid::Uuid::new_v4().to_string();
     let cancel = Arc::new(Notify::new());
-    let dir = {
-        let mut s = state.samples.lock().unwrap();
-        if s.active.is_some() {
-            return Err("a test encode is already running".into());
-        }
-        s.active = Some(cancel.clone());
-        finish::stop(app);
-        s.dir
-            .get_or_insert_with(|| std::env::temp_dir().join(format!("{}tests-{id}", watch::TEMP_PREFIX)))
-            .clone()
-    };
-    let result = encode(app, &id, &dir, &input, duration, &preset, settings, &edit, &cancel).await;
-    state.samples.lock().unwrap().active = None;
-    result
+    let mut s = state.samples.lock().unwrap();
+    if s.active.is_some() {
+        return Err("a test encode is already running".into());
+    }
+    s.active = Some(cancel.clone());
+    finish::stop(app);
+    let name = || format!("{}tests-{}", watch::TEMP_PREFIX, uuid::Uuid::new_v4());
+    let dir = s.dir.get_or_insert_with(|| std::env::temp_dir().join(name())).clone();
+    Ok((cancel, dir))
+}
+
+pub fn end<R: Runtime>(app: &AppHandle<R>) {
+    app.state::<AppState>().samples.lock().unwrap().active = None;
 }
 
 #[allow(clippy::too_many_arguments)]

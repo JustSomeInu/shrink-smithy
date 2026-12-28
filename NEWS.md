@@ -1,16 +1,9 @@
 ### New
 
-- The language can now also be set for all Smithy apps at once in Smithy Hub.
-- New goal "Smallest file": much smaller videos with the modern AV1 format. Takes longer.
-- After a test, Compare shows the original and the result of the same moment side by side.
-- Windows: an interrupted download of the speech model can be continued again.
+- Estimate savings: tells how much space a whole folder of videos would save, and how long it takes, before anything is encoded.
 
 ### Neu
 
-- Die Sprache lässt sich jetzt auch für alle Smithy-Apps zusammen in Smithy Hub festlegen.
-- Neues Ziel „Kleinste Datei“: deutlich kleinere Videos mit dem modernen Format AV1. Dauert länger.
-- Nach einem Test zeigt „Vergleichen“ Original und Ergebnis derselben Stelle nebeneinander.
-- Windows: Ein unterbrochener Download des Sprachmodells lässt sich wieder fortsetzen.
+- Ersparnis schätzen: zeigt vor dem Umwandeln, wie viel Platz ein ganzer Ordner mit Videos sparen würde und wie lange es dauert.
 
 <!-- end of news -->
-

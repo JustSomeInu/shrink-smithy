@@ -49,7 +49,7 @@ die `.AppImage` austauschen. Einstellungen bleiben erhalten.
 1. Videos oder Ordner ins Fenster ziehen oder **Dateien** drücken.
 2. Rechts ein Ziel wählen. Oben steht, welcher Encoder verwendet wird.
 3. Mit einem Klick auf den **Zielordner** festlegen, wohin die Dateien kommen. Sonst landen sie neben dem Original.
-4. **Dateien umwandeln** drücken. **Test** wandelt vorher ein kurzes Stück um. **Vergleichen** zeigt danach Original und Ergebnis im selben Moment, mit einer Linie zum Verschieben.
+4. **Dateien umwandeln** drücken. **Test** wandelt vorher ein kurzes Stück um. **Vergleichen** zeigt danach Original und Ergebnis im selben Moment, mit einer Linie zum Verschieben. **Ersparnis schätzen** rechnet für die ganze Liste.
 
 Originale werden nur gelesen, nie verändert.
 
@@ -127,6 +127,7 @@ Wahl von Hand lohnt sich nur, wenn die Automatik Probleme macht.
 
 ## Gut zu wissen
 
+- **Ersparnis schätzen:** Einen Ordner hinzufügen und unter der Liste **Ersparnis schätzen** drücken. Die App wandelt je drei Stücke von 10 Sekunden aus bis zu 12 Videos um und rechnet die übrigen hoch. Danach steht dort, wie viel kleiner alles würde, wie lange es dauert und welche der gemessenen Videos größer würden. **Genauer schätzen** misst 12 weitere. Die Schätzung gilt für das gewählte Ziel; andere Ziele lassen sich so vergleichen. Die Dauer enthält keine Untertitel. Originale werden nie gelöscht, der Platz wird also erst frei, wenn sie von Hand gelöscht werden.
 - **Unter einer Größe:** 1 MB sind 1.000.000 Bytes. Die Bitrate wird aus der Länge berechnet, bei Bedarf sinken auch Ton und Auflösung. Vor dem Start steht, welche Videos schlecht aussehen werden oder zu lang sind. Eine zu groß geratene Datei wird noch einmal umgewandelt.
 - **Untertitel:** Sie lassen sich beim Ansehen ein- und ausschalten; bei WebM liegt eine `.srt`-Datei daneben. Das Sprachmodell wird nach Rückfrage einmal geladen. Spracherkennung macht Fehler, vor allem bei Namen. Auf einem PC ist ein Prozessor mit AVX2 nötig (die meisten ab 2013).
 - **Bearbeiten:** Bildausschnitt, Anfang und Ende gelten nur für diese Datei. Mit Ton können Anfang und Ende um ein, zwei Bilder abweichen.
